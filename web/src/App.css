@@ -132,11 +132,14 @@ input:focus {
 
 .google-button {
   display: block;
+  width: 100%;
   margin-top: 16px;
   padding: 14px;
   border: 1px solid #dce2ed;
   border-radius: 9px;
+  background: #fff;
   color: #34405a;
+  cursor: pointer;
   font-size: 14px;
   font-weight: 650;
   text-align: center;
@@ -144,6 +147,18 @@ input:focus {
 }
 
 .google-button:hover { background: #f7f8fc; }
+.google-button:disabled {
+  color: #7a8497;
+  cursor: not-allowed;
+}
+
+.google-help {
+  margin: 8px 0 0;
+  color: #7a8497;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
 
 .notice {
   margin: 15px 0 0;

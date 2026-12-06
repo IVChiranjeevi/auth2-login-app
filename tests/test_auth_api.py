@@ -105,6 +105,8 @@ class AuthApiTests(unittest.TestCase):
 
     def test_userinfo_requires_authentication_and_google_requires_configuration(self):
         self.assertEqual(self.client.get("/api/auth/userinfo").status_code, 401)
+        check = self.client.get("/api/auth/check")
+        self.assertFalse(check.json()["google_sso_enabled"])
         self.assertEqual(
             self.client.get("/api/auth/sso/google/login").status_code,
             503,

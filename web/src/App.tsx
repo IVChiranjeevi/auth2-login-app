@@ -229,10 +229,20 @@ function App() {
               </button>
             </p>
 
-            {googleEnabled && (
+            {googleEnabled ? (
               <a className="google-button" href={`${API}/sso/google/login`}>
                 Continue with Google
               </a>
+            ) : (
+              <div className="google-login">
+                <button className="google-button" disabled type="button">
+                  Google sign-in not configured
+                </button>
+                <p className="google-help">
+                  Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the API
+                  server to enable Google sign-in.
+                </p>
+              </div>
             )}
           </>
         )}
