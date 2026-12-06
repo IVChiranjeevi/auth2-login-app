@@ -16,6 +16,8 @@ class AuthApiTests(unittest.TestCase):
         self.app = create_app(
             database_path=self.database_path,
             secret_key="test-secret",
+            google_client_id="",
+            google_client_secret="",
             cookie_secure=False,
         )
         self.client = TestClient(self.app)
@@ -136,6 +138,18 @@ class AuthApiTests(unittest.TestCase):
                 "SELECT COUNT(*) FROM oauth_identities"
             ).fetchone()[0]
         self.assertEqual(identity_count, 1)
+
+    def test_google_is_enabled_when_both_oauth_credentials_are_configured(self):
+        configured_app = create_app(
+            database_path=str(Path(self.temp_dir.name) / "google.sqlite3"),
+            secret_key="test-secret",
+            google_client_id="test-client-id",
+            google_client_secret="test-client-secret",
+            cookie_secure=False,
+        )
+        with TestClient(configured_app) as client:
+            response = client.get("/api/auth/check")
+        self.assertTrue(response.json()["google_sso_enabled"])
 
 
 if __name__ == "__main__":

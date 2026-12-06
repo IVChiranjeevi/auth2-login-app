@@ -12,13 +12,17 @@ Create and activate a Python environment, then install the backend packages:
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+notepad .env
 ```
+
+Edit `.env` locally and provide values for the settings you use. This file is
+ignored by Git and should never be committed.
 
 In one terminal, start FastAPI:
 
 ```powershell
-$env:SECRET_KEY = (py -c "import secrets; print(secrets.token_hex(32))")
-uvicorn main:app --reload
+uvicorn main:app --env-file .env --reload
 ```
 
 In another terminal, install and start the frontend:
@@ -43,14 +47,17 @@ set the local callback URL to:
 http://localhost:8000/api/auth/sso/google/callback
 ```
 
-Then set the values in PowerShell before starting FastAPI:
+Set these values in `.env` before starting FastAPI:
 
 ```powershell
-$env:GOOGLE_CLIENT_ID = "your-client-id"
-$env:GOOGLE_CLIENT_SECRET = "your-client-secret"
-$env:GOOGLE_REDIRECT_URI = "http://localhost:8000/api/auth/sso/google/callback"
-$env:FRONTEND_URL = "http://localhost:5173/"
+GOOGLE_CLIENT_ID=your-client-id
+GOOGLE_CLIENT_SECRET=your-client-secret
+GOOGLE_REDIRECT_URI=http://localhost:8000/api/auth/sso/google/callback
+FRONTEND_URL=http://localhost:5173/
 ```
+
+Also set `SECRET_KEY` to a private random value. Restart FastAPI after editing
+`.env`; an already-running server does not read changed environment values.
 
 For first-time Google sign-in, create a local account using the same verified
 Google email as its User ID. The first successful Google callback links that

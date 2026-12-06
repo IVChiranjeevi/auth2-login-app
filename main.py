@@ -3,11 +3,14 @@ import secrets
 from pathlib import Path
 
 from authlib.integrations.starlette_client import OAuth
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from starlette.middleware.sessions import SessionMiddleware
 
 from api.auth.api_server import router as auth_router
 from api.auth.database import initialize_database
+
+load_dotenv()
 
 
 def create_app(
@@ -24,10 +27,20 @@ def create_app(
     )
     initialize_database(app.state.database_path)
 
-    client_id = google_client_id or os.environ.get("GOOGLE_CLIENT_ID")
-    client_secret = google_client_secret or os.environ.get("GOOGLE_CLIENT_SECRET")
-    app.state.google_redirect_uri = google_redirect_uri or os.environ.get(
-        "GOOGLE_REDIRECT_URI"
+    client_id = (
+        google_client_id
+        if google_client_id is not None
+        else os.environ.get("GOOGLE_CLIENT_ID")
+    )
+    client_secret = (
+        google_client_secret
+        if google_client_secret is not None
+        else os.environ.get("GOOGLE_CLIENT_SECRET")
+    )
+    app.state.google_redirect_uri = (
+        google_redirect_uri
+        if google_redirect_uri is not None
+        else os.environ.get("GOOGLE_REDIRECT_URI")
     )
     app.state.frontend_url = os.environ.get(
         "FRONTEND_URL", "http://localhost:5173/"
