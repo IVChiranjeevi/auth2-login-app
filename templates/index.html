@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>{{ "Your account" if signed_in_user else "Sign in" }}</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #172033;
+      background: #f5f7fb;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background:
+        radial-gradient(ellipse at 18% 12%, rgba(201, 219, 255, .48), transparent 35%),
+        radial-gradient(ellipse at 85% 88%, rgba(225, 214, 255, .4), transparent 32%),
+        #f5f7fb;
+    }
+
+    .card {
+      width: min(100%, 420px);
+      padding: 42px;
+      border: 1px solid rgba(226, 231, 240, .9);
+      border-radius: 20px;
+      background: rgba(255, 255, 255, .94);
+      box-shadow: 0 24px 70px rgba(34, 49, 84, .1);
+    }
+
+    .mark {
+      display: grid;
+      width: 46px;
+      height: 46px;
+      place-items: center;
+      margin-bottom: 27px;
+      border-radius: 14px;
+      background: #edf2ff;
+      color: #405bd6;
+      font-size: 22px;
+      font-weight: 750;
+    }
+
+    h1 { margin: 0; font-size: 27px; letter-spacing: -.7px; }
+
+    .intro {
+      margin: 9px 0 29px;
+      color: #697386;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .field { margin-bottom: 19px; }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    input {
+      width: 100%;
+      height: 47px;
+      padding: 0 13px;
+      border: 1px solid #dce2ed;
+      border-radius: 9px;
+      outline: none;
+      background: #fff;
+      color: #172033;
+      font: inherit;
+      font-size: 14px;
+      transition: border-color .15s, box-shadow .15s;
+    }
+
+    input::placeholder { color: #a0a8b7; }
+
+    input:focus {
+      border-color: #657be5;
+      box-shadow: 0 0 0 3px rgba(101, 123, 229, .15);
+    }
+
+    .password-wrap { position: relative; }
+    .password-wrap input { padding-right: 68px; }
+
+    .toggle-password {
+      position: absolute;
+      top: 50%;
+      right: 12px;
+      padding: 5px;
+      transform: translateY(-50%);
+      border: 0;
+      background: transparent;
+      color: #5968bd;
+      cursor: pointer;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 650;
+    }
+
+    .toggle-password:focus-visible,
+    button[type="submit"]:focus-visible,
+    .switch button:focus-visible {
+      outline: 3px solid rgba(101, 123, 229, .35);
+      outline-offset: 3px;
+    }
+
+    button[type="submit"] {
+      width: 100%;
+      height: 48px;
+      margin-top: 5px;
+      border: 0;
+      border-radius: 9px;
+      background: #405bd6;
+      color: #fff;
+      cursor: pointer;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      transition: background .15s, transform .15s;
+    }
+
+    button[type="submit"]:hover { background: #344fc4; }
+    button[type="submit"]:active { transform: translateY(1px); }
+
+    .notice {
+      margin: 15px 0 0;
+      color: #8a4c13;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .notice.success { color: #18764a; }
+
+    .switch {
+      margin: 22px 0 0;
+      color: #697386;
+      font-size: 13px;
+      text-align: center;
+    }
+
+    .switch button {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: #405bd6;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 650;
+    }
+
+    .footer {
+      margin: 23px 0 0;
+      color: #929aaa;
+      font-size: 12px;
+      text-align: center;
+    }
+
+    @media (max-width: 480px) {
+      .card { padding: 32px 25px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="mark" aria-hidden="true">A</div>
+    {% if signed_in_user %}
+      <h1>Welcome</h1>
+      <p class="intro">You are signed in as <strong>{{ signed_in_user }}</strong>.</p>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit">Sign out</button>
+      </form>
+    {% else %}
+      <h1 id="heading">Welcome back</h1>
+      <p class="intro" id="intro">Sign in with your User ID and password to continue.</p>
+
+      <form id="auth-form" method="post" action="{{ url_for('submit_login_page') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input id="action" type="hidden" name="action" value="login">
+
+        <div class="field">
+          <label for="user-id">User ID</label>
+          <input id="user-id" name="user_id" type="text" autocomplete="username"
+                 minlength="3" maxlength="64" placeholder="Enter your User ID" required>
+        </div>
+
+        <div class="field">
+          <label for="password">Password</label>
+          <div class="password-wrap">
+            <input id="password" name="password" type="password"
+                   autocomplete="current-password" minlength="8" maxlength="128"
+                   placeholder="Enter your password" required>
+            <button class="toggle-password" id="toggle-password" type="button"
+                    aria-controls="password" aria-pressed="false">Show</button>
+          </div>
+        </div>
+
+        <button type="submit" id="submit-button">Sign in</button>
+      </form>
+
+      <p class="switch" id="switch-copy">
+        New here? <button id="switch-mode" type="button">Create an account</button>
+      </p>
+    {% endif %}
+
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+      <p class="notice {{ category }}" role="status" aria-live="polite">{{ message }}</p>
+    {% endfor %}
+
+    <p class="footer">Secure account access</p>
+  </main>
+  {% if not signed_in_user %}
+  <script>
+    const form = document.getElementById("auth-form");
+    const action = document.getElementById("action");
+    const heading = document.getElementById("heading");
+    const intro = document.getElementById("intro");
+    const submit = document.getElementById("submit-button");
+    const switchCopy = document.getElementById("switch-copy");
+    const switchMode = document.getElementById("switch-mode");
+    const userId = document.getElementById("user-id");
+    const password = document.getElementById("password");
+    const toggle = document.getElementById("toggle-password");
+    let registering = false;
+
+    switchMode.addEventListener("click", () => {
+      registering = !registering;
+      action.value = registering ? "register" : "login";
+      heading.textContent = registering ? "Create your account" : "Welcome back";
+      intro.textContent = registering
+        ? "Create an account with a User ID and password."
+        : "Sign in with your User ID and password to continue.";
+      submit.textContent = registering ? "Create account" : "Sign in";
+      password.autocomplete = registering ? "new-password" : "current-password";
+      password.minLength = registering ? 8 : 1;
+      switchCopy.firstChild.textContent = registering
+        ? "Already registered? "
+        : "New here? ";
+      switchMode.textContent = registering ? "Sign in" : "Create an account";
+    });
+
+    toggle.addEventListener("click", () => {
+      const isVisible = password.type === "text";
+      password.type = isVisible ? "password" : "text";
+      toggle.textContent = isVisible ? "Show" : "Hide";
+      toggle.setAttribute("aria-pressed", String(!isVisible));
+    });
+  </script>
+  {% endif %}
+</body>
+</html>
