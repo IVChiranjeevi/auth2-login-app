@@ -1,124 +1,135 @@
-# Architecture and workflows
+# BFF architecture and workflows
 
-## Overview
+## Architecture
 
-This is a small server-rendered Flask application. A browser displays the
-single-page sign-in/create-account experience. Flask handles form submissions,
-validates them, and reads or writes account records in a local SQLite database.
-There is no separate API service or frontend build step.
-
-## Architecture diagram
+The React application calls a same-origin authentication API. During local
+development, Vite proxies `/api` requests to FastAPI. In production, serve both
+behind one HTTPS origin or configure an equivalent same-site reverse proxy.
+The browser receives only the app session cookie; Google OAuth tokens remain
+inside the backend callback flow.
 
 ```mermaid
 flowchart LR
-    U[User] <--> B[Browser<br/>HTML, CSS, JavaScript]
-    B -->|GET /, POST /, POST /logout<br/>HTTPS in production| F[Flask application<br/>app.py]
-    F --> R[Authentication routes<br/>validation, CSRF, session]
-    R -->|Parameterized SQL| D[(SQLite<br/>users table)]
-    D -->|User ID and password hash| R
-    R -->|Rendered template| T[templates/index.html]
-    T -->|HTML response| B
-    F -. signs and validates .-> C[Flask session cookie<br/>user_id and CSRF token]
-    C <-->|Sent with browser requests| B
+    U[User] <--> B[Browser]
+    B --> R[React + TypeScript<br/>Vite frontend]
+    R -->|/api/auth/*<br/>session cookie + CSRF header| V[Vite proxy<br/>development only]
+    V --> F[FastAPI BFF<br/>api/auth]
+    F -->|parameterized SQL| D[(SQLite<br/>users + oauth_identities)]
+    D -->|account records| F
+    F -->|redirect / OIDC code exchange| G[Google OpenID Connect]
+    G -->|verified identity| F
+    F -. signs session .-> C[HttpOnly session cookie<br/>user_id + auth_provider + CSRF token]
+    C --> B
 ```
 
-The browser never receives a password hash. The session cookie is signed by
-Flask, not encrypted; it contains the signed-in User ID and CSRF token, not the
-password. SQLite stores only a password hash, not the original password.
+In production, replace the Vite development proxy with a same-origin reverse
+proxy or serve the built frontend through the deployment's web server. The
+backend must be reachable at `/api`.
 
-## Main components
+## Project layout
 
-| Component | Responsibility |
+| Path | Responsibility |
 | --- | --- |
-| `app.py` | Creates the Flask app, initializes SQLite, validates form submissions, hashes/checks passwords, manages sessions, and serves routes. |
-| `templates/index.html` | Renders the sign-in, create-account, and signed-in states. Small JavaScript switches between the two form modes and toggles password visibility. |
-| `instance/users.sqlite3` | Local SQLite database created automatically when the app starts. |
-| `requirements.txt` | Declares Flask, the app's runtime dependency. |
-| `test_app.py` | Exercises account creation, duplicate IDs, password verification, and CSRF behavior. |
+| `main.py` | Creates the FastAPI application, initializes the database and optional Google client, and installs signed session middleware. |
+| `api/auth/api_server.py` | Collects auth route modules under `/api/auth`. |
+| `api/auth/login.py` | Local credential verification and session creation. |
+| `api/auth/register.py` | Local account creation and automatic sign-in. |
+| `api/auth/logout.py` | CSRF-protected session clearing. |
+| `api/auth/check.py` | Session status and CSRF token bootstrap for the frontend. |
+| `api/auth/userinfo.py` | Authenticated user details. |
+| `api/auth/sso/google/login.py` | Starts Google OpenID Connect authorization. |
+| `api/auth/sso/google/callback.py` | Validates the Google callback, links the identity, and establishes the app session. |
+| `api/auth/database.py` | SQLite schema, password hashing/verification, and Google identity mapping. |
+| `web/src/App.tsx` | React login/register view and same-origin API calls. |
+| `web/vite.config.ts` | Local development proxy from `/api` to FastAPI. |
+| `tests/test_auth_api.py` | API tests using temporary SQLite databases. |
 
-### Data model
+## API contract
 
-The `users` table has three fields:
+| Method | Route | Authentication | Result |
+| --- | --- | --- | --- |
+| `POST` | `/api/auth/login` | CSRF header required | Verifies User ID/password and creates a local session. |
+| `POST` | `/api/auth/register` | CSRF header required | Creates an account and signs it in. |
+| `POST` | `/api/auth/logout` | CSRF header required | Clears the session. |
+| `GET` | `/api/auth/check` | None | Returns `authenticated`, a CSRF token, and whether Google SSO is configured. |
+| `GET` | `/api/auth/userinfo` | Signed-in session | Returns User ID and authentication provider; otherwise `401`. |
+| `GET` | `/api/auth/sso/google/login` | Browser session | Redirects to Google, or returns `503` if OAuth is not configured. |
+| `GET` | `/api/auth/sso/google/callback` | OAuth state in session | Completes OIDC and redirects to the frontend. |
 
-| Field | Meaning |
-| --- | --- |
-| `id` | Internal integer primary key. |
-| `user_id` | Required, unique, case-insensitive login ID. The app trims and lowercases it before storage. |
-| `password_hash` | Hash generated by Werkzeug's password-hashing utility. |
+`POST /api/auth/login`, `/register`, and `/logout` use the `X-CSRF-Token`
+header. The frontend obtains the token from `GET /api/auth/check`.
 
-## Request workflows
-
-### Registration, sign-in, and sign-out
+## Local credential workflow
 
 ```mermaid
 sequenceDiagram
     actor User
-    participant Browser
-    participant Flask
+    participant React
+    participant FastAPI
     participant SQLite
 
-    User->>Browser: Open the login page
-    Browser->>Flask: GET /
-    Flask-->>Browser: Render form with CSRF token
-
-    alt Create account
-        User->>Browser: Enter User ID and password
-        Browser->>Flask: POST / (action=register, CSRF token)
-        Flask->>Flask: Verify CSRF token and validate inputs
-        Flask->>Flask: Hash password
-        Flask->>SQLite: Insert User ID and password hash
-        SQLite-->>Flask: Insert succeeded or duplicate ID
-        Flask->>Flask: Clear old session and set signed-in User ID
-        Flask-->>Browser: Redirect to GET /
-        Browser-->>User: Show signed-in state or registration error
+    React->>FastAPI: GET /api/auth/check
+    FastAPI-->>React: authenticated=false + CSRF token
+    User->>React: Enter credentials
+    React->>FastAPI: POST /api/auth/login or /register<br/>JSON + X-CSRF-Token
+    FastAPI->>FastAPI: Validate CSRF and input
+    alt Registration
+        FastAPI->>FastAPI: Hash password with Werkzeug
+        FastAPI->>SQLite: Insert normalized User ID + password hash
+        SQLite-->>FastAPI: Account created or duplicate
     else Sign in
-        User->>Browser: Enter User ID and password
-        Browser->>Flask: POST / (action=login, CSRF token)
-        Flask->>Flask: Verify CSRF token
-        Flask->>SQLite: Find account by User ID
-        SQLite-->>Flask: Stored password hash, if account exists
-        Flask->>Flask: Check submitted password against hash
-        alt Credentials match
-            Flask->>Flask: Clear old session and set signed-in User ID
-            Flask-->>Browser: Redirect to signed-in page
-        else Credentials do not match
-            Flask-->>Browser: Redirect with generic sign-in error
-        end
-    else Sign out
-        User->>Browser: Submit sign-out form
-        Browser->>Flask: POST /logout (CSRF token)
-        Flask->>Flask: Verify CSRF token and clear session
-        Flask-->>Browser: Redirect to sign-in page
+        FastAPI->>SQLite: Load password hash by User ID
+        SQLite-->>FastAPI: Matching account or no result
+        FastAPI->>FastAPI: Check password hash
     end
+    FastAPI-->>React: JSON result + signed HttpOnly session cookie
+    React->>FastAPI: GET /api/auth/userinfo
+    FastAPI-->>React: Current User ID and auth provider
 ```
 
-### Validation and error behavior
+## Google sign-in workflow
 
-- User IDs are trimmed, lowercased, 3–64 characters, and cannot contain spaces.
-- Passwords must be 8–128 characters when creating an account.
-- SQLite enforces case-insensitive uniqueness for User IDs; duplicate account
-  creation returns a visible message.
-- A failed sign-in uses one generic message for an unknown User ID or incorrect
-  password.
-- Missing or invalid CSRF tokens are rejected before account actions are
-  processed.
-- Successful form submissions use a redirect, preventing the browser from
-  resubmitting the same form on refresh.
+```mermaid
+sequenceDiagram
+    actor User
+    participant React
+    participant FastAPI
+    participant Google
+    participant SQLite
 
-## Configuration and security notes
+    User->>React: Select Continue with Google
+    React->>FastAPI: GET /api/auth/sso/google/login
+    FastAPI->>FastAPI: Create OAuth state/nonce in session
+    FastAPI-->>Browser: Redirect to Google authorization
+    Browser->>Google: Authenticate and authorize
+    Google-->>FastAPI: Redirect to /api/auth/sso/google/callback
+    FastAPI->>Google: Exchange authorization code
+    Google-->>FastAPI: OIDC identity claims
+    FastAPI->>FastAPI: Require verified email
+    FastAPI->>SQLite: Find existing Google subject or matching local email
+    SQLite-->>FastAPI: Linked account or matching local account
+    FastAPI->>SQLite: Save first-time identity link, if needed
+    FastAPI-->>React: Redirect with signed app session cookie
+```
 
-- `SECRET_KEY` signs session cookies. Set a stable, private value in the
-  environment for deployments. If omitted, the app generates a random key at
-  startup, so sessions will not survive an app restart.
-- `DATABASE_PATH` optionally overrides the default database location,
-  `instance/users.sqlite3`.
-- `COOKIE_SECURE=true` enables the Secure cookie flag. Use it when the site is
-  served over HTTPS; the default is intended for local HTTP development.
-- Session cookies are HTTP-only and use `SameSite=Lax`.
-- Forms include a per-session CSRF token, checked with a constant-time compare.
-- SQL values are passed as parameters rather than interpolated into SQL.
-- Run behind a production WSGI server with HTTPS in production; `app.run()` is
-  only for local development.
-- This starter app does not include email verification, password reset,
-  account lockout/rate limiting, or multi-factor authentication. Add those
-  before using it as a public production identity service.
+Google SSO is disabled until both `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` are configured. New Google identities are linked only
+to an existing local account whose User ID matches the verified Google email;
+the app does not silently create or merge accounts.
+
+## Data and security
+
+- `users` stores a unique, case-insensitive User ID and a Werkzeug password
+  hash. Passwords are never stored as plaintext.
+- `oauth_identities` maps a provider and provider subject to an existing User
+  ID. It contains no Google access or refresh token.
+- The signed, HTTP-only `auth_session` cookie contains only the User ID,
+  authentication provider, and CSRF token. It is not an OAuth token store.
+- API writes require a session CSRF token in a custom request header.
+- SQL statements use bound parameters.
+- Google OAuth uses OpenID Connect and Authlib's state/nonce handling. The
+  callback requires a verified email claim.
+- The session cookie uses `SameSite=Lax`; configure a private stable
+  `SECRET_KEY` and `COOKIE_SECURE=true` when serving production HTTPS.
+- Use a persistent database volume in deployment. This starter does not yet
+  provide account recovery, email verification, login throttling, or MFA.

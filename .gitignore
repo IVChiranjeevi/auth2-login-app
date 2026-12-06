@@ -2,3 +2,7 @@
 __pycache__/
 *.py[cod]
 instance/
+.env
+web/node_modules/
+web/dist/
+web/.vite/
